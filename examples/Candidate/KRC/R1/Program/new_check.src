@@ -1,0 +1,4 @@
+DEF NEW_CHECK_DEMO()
+  ; Added fictional check
+  HALT
+END

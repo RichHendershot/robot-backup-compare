@@ -1,0 +1,4 @@
+DEF HOME_DEMO()
+  ; Fictional reference program
+  HALT
+END

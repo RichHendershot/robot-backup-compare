@@ -1,0 +1,8 @@
+DEF CELL_CYCLE_DEMO()
+  ; Fictional demonstration only
+  DECL INT PART_COUNT
+  PART_COUNT = 0
+  WAIT SEC 1.0
+  PART_COUNT = PART_COUNT + 1
+  HALT
+END

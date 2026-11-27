@@ -1,0 +1,5 @@
+DEF SAME_FOLDER_DEMO()
+  ; Fictional demonstration only
+  WAIT SEC 1.0
+  HALT
+END

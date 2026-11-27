@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171b20">
+  <title>Robot Backup Compare</title>
+  <meta name="description" content="Compare extracted robot backups locally. Review file changes, inspect text differences and export a comparison report.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="appearance.css">
+  <script src="appearance.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-symbol" aria-hidden="true">[≠]</span><span>ROBOT <strong>BACKUP COMPARE</strong><small>YOUR CHANGE REVIEW WORKSPACE</small></span></a>
+    <div class="header-actions"><span class="local-badge">Files stay on this device</span><button id="help" class="quiet">How it works</button><button id="themeToggle" type="button" aria-label="Switch theme"></button></div>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">ENGINEERING UTILITIES / BACKUP REVIEW</p><h1>Know what <span>changed.</span></h1><p class="lead">Two backups. One clear view of the differences.</p></div>
+      <button id="demo" class="secondary">Explore a demo</button>
+    </section>
+    <div class="mode-bar"><fieldset class="mode-switch"><legend class="sr-only">Compare mode</legend><label><input type="radio" name="compareMode" value="folders" checked><span>Folders</span></label><label><input type="radio" name="compareMode" value="files"><span>Files</span></label></fieldset><p id="modeHint">Same project folder? Choose its earlier backup subfolder as A and its later backup subfolder as B.</p></div>
+    <section id="sources" class="sources" aria-label="Choose extracted backup folders">
+      <article class="source-card"><div class="source-heading"><span class="source-letter">A</span><div><p class="eyebrow">BASELINE</p><h2 id="nameA">Earlier backup</h2></div><span class="folder-mark" aria-hidden="true">▱</span></div><p id="detailA">Choose the extracted folder you want to compare against.</p><label id="pickA" class="button secondary" for="inputA">Choose baseline folder</label><input id="inputA" type="file" webkitdirectory multiple class="file-input" aria-label="Choose baseline folder"></article>
+      <article class="source-card"><div class="source-heading"><span class="source-letter">B</span><div><p class="eyebrow">CANDIDATE</p><h2 id="nameB">Later backup</h2></div><span class="folder-mark" aria-hidden="true">▱</span></div><p id="detailB">Choose the newer folder to review what was added or changed.</p><label id="pickB" class="button secondary" for="inputB">Choose candidate folder</label><input id="inputB" type="file" webkitdirectory multiple class="file-input" aria-label="Choose candidate folder"></article>
+    </section>
+    <div class="compare-bar"><p><strong>Read-only comparison.</strong> <span id="selectionNote">Extract ZIP backups first. Select the two backup subfolders, not their shared project folder.</span></p><div><button id="clear" class="quiet">Clear</button><button id="compare" class="primary" disabled>Compare backups</button></div></div>
+    <p id="message" class="message" role="status" aria-live="polite">Choose two folders, or explore the fictional demo.</p>
+    <section id="results" hidden>
+      <div class="result-heading"><div><p class="eyebrow">COMPARISON OVERVIEW</p><h2 id="resultTitle">Backup differences</h2></div><div class="report-actions"><label class="sr-only" for="reportFormat">Report format</label><select id="reportFormat"><option value="html">HTML report</option><option value="csv">CSV report</option><option value="json">JSON report</option></select><button id="export" class="secondary">Export report</button></div></div>
+      <div id="stats" class="stats" aria-label="File comparison totals"></div>
+      <div class="review-grid">
+        <aside class="file-panel" aria-label="File browser">
+          <div class="panel-heading"><h3>Files</h3><span id="fileCount"></span></div>
+          <label class="sr-only" for="search">Search file paths</label><input id="search" type="search" placeholder="Search file paths…">
+          <div class="filter-row"><label class="sr-only" for="status">Filter by status</label><select id="status"><option value="all">All differences</option><option value="changed">Changed</option><option value="added">Added</option><option value="removed">Removed</option><option value="unchanged">Identical</option><option value="unreadable">Could not read</option><option value="everything">Every file</option></select><label class="sr-only" for="extension">Filter by file type</label><select id="extension"><option value="all">All types</option></select></div>
+          <div id="fileList" class="file-list"></div>
+        </aside>
+        <section class="diff-panel" aria-label="Selected file review">
+          <div id="empty" class="empty"><span aria-hidden="true">[≠]</span><h3>Select a file to inspect</h3><p>Review exact file changes and compare readable text side by side.</p></div>
+          <div id="fileReview" hidden>
+            <div class="diff-heading"><div><p id="selectedStatus" class="eyebrow"></p><h3 id="selectedPath"></h3><p id="selectedMeta" class="muted"></p></div><button id="exportDiff" class="quiet">Save text diff</button></div>
+            <div class="diff-tools"><label><input id="ignoreWhitespace" type="checkbox"> Ignore spacing in text view</label><label><input id="changesOnly" type="checkbox" checked> Changed lines only</label><span id="diffSummary"></span></div>
+            <p id="previewNote" class="preview-note"></p>
+            <div class="diff-labels"><span id="labelA">A · Baseline</span><span id="labelB">B · Candidate</span></div>
+            <div id="diffView" class="diff-view" tabindex="0" aria-label="Side-by-side text differences"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="welcome" class="welcome"><div><p class="eyebrow">A FOCUSED REVIEW, FROM FOLDER TO LINE</p><h2>Find the change.<br>Keep the context.</h2></div><div class="feature"><span>▱</span><h3>Compare the whole backup</h3><p>Match relative paths and compare actual bytes, including binary files.</p></div><div class="feature"><span>≠</span><h3>Inspect program changes</h3><p>Review KRL, configuration and other readable text with aligned line numbers.</p></div><div class="feature"><span>▤</span><h3>Take the findings with you</h3><p>Export a file inventory report or a selected text diff for your handoff.</p></div></section>
+    <footer><span>ROBOT BACKUP COMPARE <b>·</b> Independent engineering utility</span><span>Differences identify edits; they do not establish whether a program is safe to run.</span></footer>
+  </main>
+  <dialog id="helpDialog"><div class="dialog-heading"><h2>From backup to clear comparison</h2><button id="closeHelp" class="quiet" aria-label="Close help">Close</button></div><p><strong>Backups inside the same project:</strong> if your project contains <code>Backup Monday</code> and <code>Backup Friday</code>, stay in <strong>Folders</strong> mode and select those two subfolders separately. They do not need to be in different project folders. Choosing the shared parent for both A and B compares that same parent with itself.</p><p><strong>Two individual files:</strong> use <strong>Files</strong> mode and choose one file for A and one for B. They may live in the same folder and have different names. Switching modes clears the current selection and results.</p><ol><li><strong>Extract both backups.</strong> Unzip each archive into a separate folder.</li><li><strong>Choose matching roots.</strong> Select equivalent folders so the paths beneath them line up. The outer folder names may differ.</li><li><strong>Compare.</strong> A is the baseline. Added means present only in B; removed means present only in A. Matching files are compared byte for byte, not by timestamps.</li><li><strong>Review.</strong> Search paths, filter file types, and select a file for a text preview. Spacing controls affect the preview only; file status remains exact.</li><li><strong>Export.</strong> Inventory reports contain paths, statuses and sizes. A saved text diff contains the selected file’s text.</li></ol><p>Files are held in memory for this tab and cleared on reload. Theme preference is the only saved setting. No file content is sent to a server. Empty folders and file permissions are not compared. Binary files receive a byte comparison, not a text preview. Large text previews use limits shown in the viewer.</p><p>Use an up-to-date desktop browser for folder selection. Start with the fictional demo if you do not have a backup available.</p></dialog>
+</body>
+</html>
