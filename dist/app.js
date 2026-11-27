@@ -1,3 +1,5 @@
+import {parseRules,reviewText,analyzeRecord,createReport} from './review-tools.mjs';
+import {encodeBase64,allowedPeer} from './transfer.mjs';
 import { indexFiles, comparisonMaps, compareMaps, STATUS_LABELS, alignRows, contextRows, reportRecords, csvCell, decodeText, textMetadata } from './engine.mjs';
 import { demoBackups } from './demo.mjs';
 const $ = id => document.getElementById(id);
@@ -5,7 +7,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;'
 const size = value => value == null ? 'Not present' : value < 1024 ? value + ' B' : value < 1048576 ? (value / 1024).toFixed(1) + ' KB' : (value / 1048576).toFixed(1) + ' MB';
 let a = null, b = null, records = [], selected = null, running = false, generation = 0, previewGeneration = 0;
 let comparedAt = '', isDemo = false, worker = null, workerRequest = 0, visibleFiles = 200, visibleRows = 2000;
-let previewData = null, activeDiff = null, compareMode = 'folders';
+let previewData = null, activeDiff = null, compareMode = 'folders',rules=parseRules(),analysisGeneration=0,handoffWindow=null,handoffToken='',handoffPackage=null,handoffTarget='';
 const compareLabel = () => compareMode === 'files' ? 'Compare files' : 'Compare backups';
 const media = matchMedia('(prefers-color-scheme: dark)');
 let preference = 'system';
@@ -34,7 +36,7 @@ function updateSources() {
 }
 function cancelPreview() { previewGeneration++; worker?.terminate(); worker = null; activeDiff = null; previewData = null; }
 function resetResults() {
-  generation++; running = false; cancelPreview(); records = []; selected = null;
+  generation++; analysisGeneration++; running = false; cancelPreview(); records = []; selected = null;
   $('results').hidden = true; $('welcome').hidden = false;
   $('compare').textContent = compareLabel();
   for (const id of ['inputA','inputB','demo']) $(id).disabled = false;
@@ -89,7 +91,7 @@ async function runComparison() {
       if (done % 10 === 0 || done === total) message('Comparing ' + done.toLocaleString() + ' of ' + total.toLocaleString() + ' files…');
     }, () => token !== generation);
     if (token !== generation) return;
-    records = result; comparedAt = new Date().toISOString();
+    const analyzed=[];for(let i=0;i<result.length;i++){if(token!==generation)return;analyzed.push(await analyzeRecord(result[i],rules));if(i%20===0){message('Reviewing change groups '+(i+1)+' / '+result.length+'…');await new Promise(r=>setTimeout(r,0));}}if(token!==generation)return;records = analyzed; comparedAt = new Date().toISOString();
     $('results').hidden = false; $('welcome').hidden = true;
     $('resultTitle').textContent = isDemo ? 'Fictional training comparison' : compareMode === 'files' ? 'File comparison' : 'Backup differences';
     $('status').value = 'all'; $('search').value = ''; visibleFiles = 200;
@@ -114,15 +116,15 @@ function renderStats() {
   $('stats').innerHTML = entries.map(([status, name]) => '<div class="stat ' + status + '"><strong>' + records.filter(r => r.status === status).length.toLocaleString() + '</strong><span>' + name + '</span></div>').join('');
 }
 function filteredRecords() {
-  const query = $('search').value.trim().toLowerCase(), status = $('status').value, ext = $('extension').value;
-  return records.filter(r => (!query || r.path.toLowerCase().includes(query)) && (ext === 'all' || r.extension === ext) && (status === 'everything' || (status === 'all' ? r.status !== 'unchanged' : r.status === status)));
+  const query = $('search').value.trim().toLowerCase(), status = $('status').value, ext = $('extension').value,group=$('changeGroup').value;
+  return records.filter(r => ($('showIgnored').checked||!r.ignored)&&(group==='all'||group==='logic'&&r.overview?.logicChanged||group!=='logic'&&r.overview?.positions.some(p=>p.category===group))&&(!query || r.path.toLowerCase().includes(query)) && (ext === 'all' || r.extension === ext) && (status === 'everything' || (status === 'all' ? r.status !== 'unchanged' : r.status === status)));
 }
 function renderFiles() {
   const files = filteredRecords();
-  $('fileCount').textContent = files.length.toLocaleString() + ' / ' + records.length.toLocaleString();
+  $('fileCount').textContent = files.length.toLocaleString() + ' / ' + records.length.toLocaleString()+' · '+records.filter(r=>r.ignored).length+' ignored';
   $('fileList').innerHTML = files.length ? files.slice(0, visibleFiles).map(r => {
     const parts = r.path.split('/'), name = parts.pop(), dir = parts.join('/') || 'Root folder';
-    return '<button class="file-item" data-path="' + esc(r.path) + '" aria-current="' + (selected?.path === r.path) + '"><span class="file-top"><span class="file-name">' + esc(name) + '</span><span class="badge ' + r.status + '">' + STATUS_LABELS[r.status] + '</span></span><span class="file-dir">' + esc(dir) + '</span></button>';
+    return '<button class="file-item" data-path="' + esc(r.path) + '" aria-current="' + (selected?.path === r.path) + '"><span class="file-top"><span class="file-name">' + esc(name) + '</span><span class="badge ' + r.status + '">' + STATUS_LABELS[r.status] + '</span></span><span class="file-dir">' + esc(dir) + '</span><span class="change-tags">'+esc((r.overview?.labels||[]).join(' · '))+(r.ignored?' · Ignored':'')+'</span></button>';
   }).join('') + (files.length > visibleFiles ? '<button class="secondary load-more" data-more="true">Show more files</button>' : '') : '<div class="no-preview">No files match these filters.</div>';
 }
 $('fileList').onclick = event => {
@@ -130,7 +132,7 @@ $('fileList').onclick = event => {
   if (button.dataset.more) { visibleFiles += 200; renderFiles(); }
   else selectFile(button.dataset.path);
 };
-for (const id of ['search','status','extension']) $(id).addEventListener(id === 'search' ? 'input' : 'change', () => { visibleFiles = 200; renderFiles(); });
+for (const id of ['search','status','extension','showIgnored','changeGroup']) $(id).addEventListener(id === 'search' ? 'input' : 'change', () => { visibleFiles = 200; renderFiles(); });
 async function selectFile(path) {
   cancelPreview(); const token = previewGeneration;
   selected = records.find(r => r.path === path); if (!selected) return;
@@ -140,7 +142,7 @@ async function selectFile(path) {
   $('selectedStatus').textContent = STATUS_LABELS[selected.status];
   $('selectedMeta').textContent = 'A: ' + size(selected.before?.size) + '   /   B: ' + size(selected.after?.size);
   $('labelA').textContent = 'A · ' + a.name; $('labelB').textContent = 'B · ' + b.name;
-  $('diffSummary').textContent = ''; $('exportDiff').disabled = true;
+  $('diffSummary').textContent = ''; $('exportDiff').disabled = true;$('openExplorer').disabled=true;$('downloadReview').disabled=true;renderSemantic();
   $('diffView').innerHTML = '<div class="no-preview">Reading text preview…</div>';
   $('previewNote').textContent = 'File content stays in this browser.';
   if (selected.status === 'unreadable') { noPreview('This file could not be read. ' + selected.error); return; }
@@ -150,7 +152,7 @@ async function selectFile(path) {
     if (token !== previewGeneration) return;
     if (values.some(value => value === null)) { noPreview('Binary content detected. File status is based on an exact byte comparison; no text preview is available.'); return; }
     if (values.some(value => value.text.split(/\r\n|\r|\n/).length > 12000)) { noPreview('Text preview is limited to 12,000 lines per file. The full file was still compared byte for byte.'); return; }
-    previewData = { before: values[0].text, after: values[1].text, encodingA: values[0].encoding, encodingB: values[1].encoding };
+    $('openExplorer').disabled=false;$('downloadReview').disabled=false;previewData = { before: values[0].text, after: values[1].text, encodingA: values[0].encoding, encodingB: values[1].encoding };
     await computePreview(token);
   } catch (error) { if (token === previewGeneration) noPreview('Preview unavailable: ' + error.message); }
 }
@@ -164,10 +166,10 @@ function computePreview(token = previewGeneration) {
   worker.onmessage = event => {
     if (token !== previewGeneration || event.data.id !== id) return;
     if (event.data.error) { noPreview(event.data.error); return; }
-    activeDiff = event.data.result; $('exportDiff').disabled = false; renderDiff(); worker.terminate(); worker = null;
+    activeDiff = event.data.result;for(const op of activeDiff.ops){if(op.a)op.a=filteredA.lineMap[op.a-1]??op.a;if(op.b)op.b=filteredB.lineMap[op.b-1]??op.b;} $('exportDiff').disabled = false; renderDiff(); worker.terminate(); worker = null;
   };
   worker.onerror = () => { if (token === previewGeneration) noPreview('The text comparison worker could not start. Open this app through its local server or hosted link.'); worker?.terminate(); worker = null; };
-  worker.postMessage({ id, before:previewData.before, after:previewData.after, ignoreSpacing:$('ignoreWhitespace').checked });
+  const filteredA=reviewText(previewData.before,rules),filteredB=reviewText(previewData.after,rules);worker.postMessage({ id, before:filteredA.text, after:filteredB.text, ignoreSpacing:$('ignoreWhitespace').checked });
 }
 $('ignoreWhitespace').onchange = () => { visibleRows = 2000; computePreview(); };
 $('changesOnly').onchange = () => { visibleRows = 2000; if (activeDiff) renderDiff(); };
@@ -175,7 +177,7 @@ function renderDiff() {
   const diff = activeDiff;
   $('diffSummary').textContent = '+' + diff.added + ' / −' + diff.removed + ' lines';
   let note = 'A: ' + previewData.encodingA + ' · ' + textMetadata(previewData.before) + ' | B: ' + previewData.encodingB + ' · ' + textMetadata(previewData.after) + '. ';
-  if (diff.coarse) note += 'Large rewrite: the changed middle is shown as one block to keep the preview responsive. ';
+  if(rules.enabled)note+='Review text rules active: ignored lines are omitted; displayed line numbers refer to original source. ';if (diff.coarse) note += 'Large rewrite: the changed middle is shown as one block to keep the preview responsive. ';
   if ($('ignoreWhitespace').checked) note += 'Spacing ignored in this view only. ';
   if (!diff.added && !diff.removed && selected.status === 'changed') note += 'Bytes differ but no line edits are visible with these settings. Check spacing, encoding, BOM and line endings. ';
   $('previewNote').textContent = note;
@@ -198,24 +200,24 @@ function download(name, text, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 $('export').onclick = () => {
-  if (!records.length) return;
-  const rows = reportRecords(records), format = $('reportFormat').value;
-  const metadata = { app:'Robot Backup Compare', version:1, mode:compareMode, comparedAt, baseline:a.name, candidate:b.name, fictionalDemo:isDemo, basis:compareMode === 'files' ? 'Exact byte comparison of the explicitly selected A and B files, regardless of filenames.' : 'Exact bytes; relative paths are case-sensitive. Files with read errors are not classified as identical.', files:rows };
-  const name = 'backup-comparison-' + comparedAt.slice(0,10);
-  if (format === 'json') download(name + '.json', JSON.stringify(metadata,null,2), 'application/json');
-  else if (format === 'csv') {
-    const columns = ['path','status','type','baselineBytes','candidateBytes','error'];
-    download(name + '.csv', '\uFEFF' + [columns.map(csvCell).join(','),...rows.map(row => columns.map(key => csvCell(row[key])).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
-  } else {
-    const counts = Object.keys(STATUS_LABELS).map(status => records.filter(r=>r.status===status).length + ' ' + STATUS_LABELS[status].toLowerCase()).join(' · ');
-    download(name + '.html', '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robot Backup Comparison</title><style>body{font:16px/1.5 system-ui;margin:40px;color:#20262c}h1{border-left:5px solid #ff5800;padding-left:16px}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #ddd;padding:10px;overflow-wrap:anywhere}th{background:#f1f3f5}small{color:#56616d}@media print{body{margin:12px}tr{break-inside:avoid}}</style><h1>Robot Backup Comparison</h1><p><strong>A:</strong> ' + esc(a.name) + '<br><strong>B:</strong> ' + esc(b.name) + '<br><strong>Mode:</strong> ' + esc(compareMode) + '<br><strong>Compared:</strong> ' + esc(new Date(comparedAt).toLocaleString()) + '</p><p>' + esc(counts) + '</p>' + (isDemo ? '<p><strong>Fictional demonstration data.</strong></p>' : '') + '<table><thead><tr><th>Relative path / file pair</th><th>Status</th><th>A size</th><th>B size</th></tr></thead><tbody>' + rows.map(row=>'<tr><td>'+esc(row.path)+'</td><td>'+esc(STATUS_LABELS[row.status])+(row.error?'<br>'+esc(row.error):'')+'</td><td>'+size(row.baselineBytes)+'</td><td>'+size(row.candidateBytes)+'</td></tr>').join('') + '</tbody></table><p><small>Folder mode matches case-sensitive relative paths. File mode compares the explicitly selected pair by exact bytes, regardless of names. Empty folders, permissions and robot behavior are not evaluated. This report contains file metadata, not program contents.</small></p></html>', 'text/html;charset=utf-8');
-  }
-  message('Exported the full comparison inventory (' + rows.length + ' files). File filters do not limit this report.');
+ if(!records.length||running)return;const format=$('reportFormat').value,metadata={mode:compareMode,comparedAt,baseline:a.name,candidate:b.name,fictionalDemo:isDemo,rules,basis:'Exact bytes and complete inventory. Ignore rules affect review inclusion only. Static literal data analysis, not motion validation.'};
+ download('backup-comparison-'+comparedAt.slice(0,10)+'.'+format,createReport(records,metadata,format),format==='html'?'text/html;charset=utf-8':format==='json'?'application/json':'text/csv;charset=utf-8');message('Exported the complete inventory, active review rules and parsed change details, including ignored files.');
 };
 $('exportDiff').onclick = () => {
   if (!activeDiff || !selected) return;
-  const header = ['Robot Backup Compare — text review', 'Path: ' + selected.path, 'A: ' + a.name, 'B: ' + b.name, 'Compared: ' + comparedAt, 'Spacing ignored: ' + $('ignoreWhitespace').checked, 'Line endings: A ' + textMetadata(previewData.before) + '; B ' + textMetadata(previewData.after), 'Review document only; not an executable patch.', ''];
+  const header = ['Robot Backup Compare — text review', 'Path: ' + selected.path, 'A: ' + a.name, 'B: ' + b.name, 'Compared: ' + comparedAt, 'Spacing ignored: ' + $('ignoreWhitespace').checked, 'Line endings: A ' + textMetadata(previewData.before) + '; B ' + textMetadata(previewData.after), 'Review rules: '+JSON.stringify(rules), 'Review document only; not an executable patch.', ''];
   const text = activeDiff.ops.map(op => (op.type==='delete'?'-':op.type==='insert'?'+':' ') + ' ' + (op.type==='insert'?op.right:op.left)).join('\n');
   download(selected.path.split('/').pop() + '-review.txt', header.join('\n') + '\n' + text, 'text/plain;charset=utf-8');
 };
 updateSources();
+
+function renderSemantic(){const overview=selected?.overview;$('semanticReview').innerHTML=(selected?.ignored?'<p class="ignored-note">Ignored in the review: '+esc(selected.ignoreReason)+'. Exact byte status is retained.</p>':'')+(!overview?'<p class="muted">'+esc(selected?.analysisError||'No supported text analysis for this file, or it exceeds analysis limits.')+'</p>':'<h4>'+esc(overview.labels.join(' · ')||'No parsed changes')+'</h4><p class="muted">Static literal data review. Source differences remain below; expressions and runtime values are not evaluated.</p>'+(overview.positions.length?'<div class="semantic-table"><table><thead><tr><th>Position</th><th>Field / group</th><th>Baseline A</th><th>Candidate B</th><th>Delta</th></tr></thead><tbody>'+overview.positions.slice(0,500).map(v=>'<tr><td>'+esc(v.id)+'</td><td>'+esc(v.field)+'<small>'+esc(v.category)+'</small></td><td>'+esc(v.before)+'</td><td>'+esc(v.after)+'</td><td>'+esc(v.delta===null?'—':(v.delta>0?'+':'')+Number(v.delta.toFixed(6))+(v.unit?' '+v.unit:''))+'</td></tr>').join('')+'</tbody></table></div>'+(overview.positions.length>500?'<p>First 500 rows shown; the full report contains all parsed rows.</p>':''):''));}
+function readRuleControls(){return parseRules({enabled:$('rulesEnabled').checked,paths:$('rulePaths').value,lines:$('ruleLines').value,timestamps:$('ruleTimestamps').checked});}
+function syncRuleControls(){$('rulesEnabled').checked=rules.enabled;$('rulePaths').value=rules.paths.join('\n');$('ruleLines').value=rules.lines.join('\n');$('ruleTimestamps').checked=rules.timestamps;$('ruleSummary').textContent=rules.enabled?'On':'Off';}
+try{const saved=JSON.parse(localStorage.getItem('robot-compare-rules')||'null');if(saved)rules=parseRules({...saved,paths:saved.paths.join('\n'),lines:saved.lines.join('\n')});}catch{}syncRuleControls();
+$('rulePreset').onclick=()=>{$('rulesEnabled').checked=true;$('rulePaths').value='*.log\nLogs/**';$('ruleTimestamps').checked=true;$('ruleStatus').textContent='Preset loaded. Apply review rules to update the review.';};
+$('applyRules').onclick=async()=>{if(running){message('Wait for comparison to finish before changing rules.');return;}let next;try{next=readRuleControls();}catch(error){$('ruleStatus').textContent=error.message;return;}const token=generation,analysisToken=++analysisGeneration;$('applyRules').disabled=true;$('export').disabled=true;$('compare').disabled=true;$('ruleStatus').textContent='Applying review rules…';try{const updated=[];for(const record of records){updated.push(await analyzeRecord(record,next));if(token!==generation||analysisToken!==analysisGeneration)return;}rules=next;records=updated;try{localStorage.setItem('robot-compare-rules',JSON.stringify(rules));}catch{}syncRuleControls();if(records.length){const path=selected?.path;renderStats();renderFiles();if(path)await selectFile(path);}$('ruleStatus').textContent=records.filter(r=>r.ignored).length+' files ignored for review. Exact statuses and report inventory are unchanged.';}catch(error){$('ruleStatus').textContent='Rules could not be applied: '+error.message;}finally{$('applyRules').disabled=false;$('export').disabled=false;updateSources();}};
+async function editorPackage(){const record=selected,baselineName=a?.name,candidateName=b?.name,mode=compareMode;if(!record)throw new Error('Select a readable source file first.');const side=$('handoffSide').value,file=record[side];if(!file)throw new Error('That version is not present. Choose the available side.');if(file.size>2*1048576)throw new Error('Editor transfer is limited to 2 MB per file.');const bytes=await file.arrayBuffer();if(!decodeText(bytes))throw new Error('Binary files cannot be opened as editable source.');const baseline=record.before&&record.before.size<=2*1048576?await record.before.arrayBuffer():null;const path=mode==='files'?file.name:record.path;return {app:'robot-review-package',version:1,baseline:baselineName,candidate:side==='after'?candidateName:baselineName,selectedPath:path,files:[{path,filename:file.name,bytes:encodeBase64(bytes),...(side==='after'&&baseline?{baselineBytes:encodeBase64(baseline)}:{})}]};}
+$('downloadReview').onclick=async()=>{try{const data=await editorPackage();download('robot-editor-review.json',JSON.stringify(data), 'application/json');message('Editor package downloaded. In Explorer choose Import comparison, select this JSON file, and accept the import.');}catch(error){message(error.message,true);}};
+$('openExplorer').onclick=()=>{if(!selected)return;handoffToken=crypto.randomUUID();handoffPackage=editorPackage();handoffPackage.catch(()=>{});handoffTarget=location.hostname==='127.0.0.1'||location.hostname==='localhost'?'http://127.0.0.1:8802':'https://robot-program-explorer.vercel.app';handoffWindow=window.open(handoffTarget+'/#review-transfer='+encodeURIComponent(handoffToken),'robot-program-explorer-review');if(!handoffWindow){message('The browser blocked the editor tab. Use Download editor package, then Import comparison in Explorer.',true);return;}message('Explorer opened. Accept the comparison import there; file data travels only between these browser tabs.');};
+window.addEventListener('message',async event=>{if(!handoffWindow||event.source!==handoffWindow||event.origin!==handoffTarget||!allowedPeer(event.origin,'explorer')||event.data?.token!==handoffToken)return;try{if(event.data.type==='robot-review-ready'){const packet=await handoffPackage;handoffWindow.postMessage({type:'robot-review-package',token:handoffToken,package:packet},handoffTarget);}else if(event.data.type==='robot-review-received'){handoffPackage=null;message('Comparison received by Explorer. Accept the import in its tab to begin editing.');}}catch(error){message('Editor handoff failed: '+error.message,true);}});

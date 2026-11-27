@@ -24,3 +24,13 @@ Limits: no production-sized backup benchmark, mobile folder picker compatibility
 - Switching back to Folders mode cleared results and disabled Compare until both backup subfolders were selected.
 - Selected Baseline and Candidate as sibling folders under examples; expected totals remained 7 changed, 1 added, 1 removed and 3 identical.
 - No browser console errors observed.
+
+
+## November 27 workbench update
+
+- Both apps: 49 Node regression tests pass (31 Explorer, 18 Compare), including all prior save/codec/backup and byte-diff tests.
+- Explorer: direct call and local-position navigation, KUKA literal-data linking, navigation history, filtered comment search, contextual syntax cards and position-delta review checked with fictional source.
+- Compare: fictional FANUC coordinate/frame/configuration/logic changes, logs/timestamp ignore preset, unchanged exact byte totals, full HTML report download and editor-package download checked in the browser.
+- End-to-end: Compare opens Explorer, sends the selected candidate and A baseline between tabs, Explorer displays acceptance before import, then reviews A versus imported B. Save to original remains disabled for unconnected imports.
+- Downloaded report inspected on disk for full inventory, applied rules and numeric details.
+- No real robot source or customer backup used in verification. Static text checks do not establish executable validity or motion safety.

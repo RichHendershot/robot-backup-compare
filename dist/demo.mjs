@@ -25,6 +25,13 @@ export function demoBackups() {
     'Config/endings.txt': 'Alpha\nBeta\n',
     'Data/sample.bin': new Uint8Array([0,1,2,7,4,5])
   };
+  const ls = '/PROG MAIN\n/ATTR\nCREATE DATE = 26-01-01 TIME = 01:00:00;\n/MN\n1:J P[1] 10% FINE ;\n/POS\nP[1:DEMO]{\nGP1:\nUF : 0, UT : 1, CONFIG : \'N U T, 0, 0, 0\',\nX = 100.000 mm, Y = 200.000 mm, Z = 300.000 mm,\nW = 0.000 deg, P = 90.000 deg, R = 0.000 deg\n};\n/END\n';
+  a['FANUC/MAIN.LS']=ls;
+  b['FANUC/MAIN.LS']=ls.replace('X = 100.000','X = 125.500').replace('UT : 1','UT : 2').replace('N U T, 0, 0, 0','F U T, 0, 0, 0').replace('10%','15%');
+  a['FANUC/TIMESTAMP.LS']=ls;
+  b['FANUC/TIMESTAMP.LS']=ls.replace('26-01-01','26-01-02');
+  a['KRC/R1/Program/targets.dat']='DEFDAT TARGETS\nDECL E6POS XP1 = {X 100,Y 200,Z 300,A 0,B 0,C 0,S 6,T 35,E1 0}\nDECL FRAME BASE_SAMPLE = {X 0,Y 0,Z 0,A 0,B 0,C 0}\nENDDAT\n';
+  b['KRC/R1/Program/targets.dat']=a['KRC/R1/Program/targets.dat'].replace('X 100','X 120').replace('S 6','S 2').replace('X 0','X 10');
   function make(entries) { return new Map(Object.entries(entries).map(([path, text]) => [path, new File([text], path.split('/').pop(), { lastModified: 0 })])); }
   return { a: { map: make(a), name: 'Training robot · Baseline' }, b: { map: make(b), name: 'Training robot · Candidate' } };
 }

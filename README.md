@@ -54,7 +54,7 @@ Choose **Files** mode, select one baseline file and one candidate file, then cli
 - **Identical:** all bytes match, regardless of timestamps.
 - **Could not read:** a matching file could not be read; it is never counted as identical.
 
-Paths are case-sensitive. Renames appear as an added and a removed file. Empty folders, timestamps, permissions, symlink targets and archive metadata are not compared. No robot connection, editing, merging or restore operation is included.
+Paths are case-sensitive. Renames appear as an added and a removed file. Empty folders, timestamps, permissions, symlink targets and archive metadata are not compared. No robot connection, merging or restore operation is included. Comparison stays read-only; selected readable files can be handed off to Robot Program Explorer for deliberate editing.
 
 ## Text review
 
@@ -66,9 +66,9 @@ UTF-8 and BOM-marked UTF-16 are supported; undecodable UTF-8 falls back to Windo
 
 ## Reports and privacy
 
-All reports export the **entire comparison**, regardless of the current search/filter. Inventory reports contain relative paths, statuses and file sizes, plus errors where applicable; HTML and JSON include the two backup labels and comparison time. A saved text review includes the selected file's text and current spacing setting. It is a review document, not a patch to apply.
+All reports export the **entire comparison**, regardless of the current search/filter. Reports contain relative paths, statuses, sizes, errors, applied review rules, change groups and parsed position/frame/configuration differences; HTML and JSON include the two backup labels and comparison time. A saved text review includes the selected file's text and current spacing setting. It is a review document, not a patch to apply.
 
-Selected file contents remain in tab memory. The app does not upload backups, run analytics, contact controllers or store file contents. Reload or Clear removes the selection. Only theme preference is saved in localStorage. The hosted page needs a network connection to load its assets; the local package works offline through its local server. Reports you download can contain sensitive filenames or program text, so share the report you intend to share.
+Selected file contents remain in tab memory. The app does not upload backups, run analytics, contact controllers or store file contents. Reload or Clear removes the selection. Theme and ignore-rule preferences are saved in localStorage. File contents are not persisted by this app. The hosted page needs a network connection to load its assets; the local package works offline through its local server. Reports you download can contain sensitive filenames or program text, so share the report you intend to share.
 
 ## Source tour
 
@@ -82,14 +82,43 @@ Selected file contents remain in tab memory. The app does not upload backups, ru
 - `tests/engine.test.mjs` — Node regression tests.
 - `serve.py` — local server, restricted to `dist` and loopback.
 
-No package installation or build step is required. To run tests with Node.js installed: `node --test tests/engine.test.mjs`.
+No package installation or build step is required. To run tests with Node.js installed: `node --test tests/*.test.mjs`.
 
 ## Engineering scope
 
-This tool identifies file differences; it does not understand or validate robot behavior. Review controller/software applicability, dependencies and the original source context when evaluating edits. It is an independent utility, not a KUKA product.
+This tool identifies file differences and parses a limited set of literal source data; it does not validate robot behavior. Review controller/software applicability, dependencies and the original source context when evaluating edits. It is an independent utility, not a KUKA product.
 
 ## Hosting on Vercel
 
 This is a static app: Framework **Other**, no build or install command, output directory **dist**. The root `vercel.json` declares these settings. Python, tests and fictional example folders are not served by the hosted app. The production URL is public; the source repository is private. Selecting a backup does not upload it or grant other visitors access to it.
 
 The initial deployment was published directly from the reviewed source files. GitHub and Vercel are separate until a Vercel Git connection is explicitly configured; a push alone does not update this deployment.
+
+## Ignore expected review differences
+
+Expand **Review ignore rules** after comparing. Rules start disabled unless you previously enabled them in this browser.
+
+- **Path patterns:** one per line. `*.log` matches filenames anywhere; `Logs/**` matches all paths under Logs; `**/cache/*.tmp` matches cache files at any depth. `*` stays within one path component, `**` crosses directories and `?` matches one character. Matching is case-insensitive; the underlying byte/path comparison is still case-sensitive.
+- **Text-line rules:** one literal phrase per line, matched case-insensitively. The matching line is omitted only from the review text and timestamp-only assessment. These are not arbitrary regular expressions.
+- **Known timestamp headers:** omits complete CREATE DATE, MODIFIED DATE, CREATED, MODIFIED, TIMESTAMP and BACKUP DATE header lines. Dates within ordinary program instructions are not removed by this preset.
+- **Use logs + timestamp preset** fills a starting point; **Apply review rules** applies and remembers the controls.
+
+Rules mark a path ignored or classify a changed file as “only ignored text lines differ.” Exact byte status never becomes Identical because of an ignore rule. Read errors always remain included. **Show ignored files** brings those paths back into the review. Original line numbers are retained in text previews after omitting lines. Reports always include the complete inventory and state which rules were applied, regardless of the current file filters. Selected ignored files may remain open until you select another file, with an explicit ignored note.
+
+## Position-aware comparisons
+
+Readable FANUC TP-style `.LS` listings expose changes in local P coordinates/joints, UF/UT and CONFIG. KUKA `.SRC`, `.DAT` and `.SUB` source can expose typed literal POS/E6POS, AXIS/E6AXIS and FRAME data. Group the file list by Program logic, Coordinates / joints, Frames / tools or Configuration. The selected-file panel shows parsed fields, before/after values and signed deltas above the full text difference.
+
+Executable source changes are separated from recognized literal data blocks. Metadata, comments, unparsed expressions and formatting remain visible in the source diff. Dynamic expressions, live PR/register values, offsets and kinematics are not evaluated. External-axis units are not assumed. Duplicate position IDs are reported as ambiguous. Text analysis uses the same **2 MB / 12,000-line per-file** limits as previews; beyond those limits, the exact byte inventory remains available and semantic details are not claimed.
+
+## Handoff reports
+
+**Export report** produces HTML, JSON or CSV for the entire comparison, including ignored files, active rules, change groups and parsed position details. The standalone HTML report is printable and uses no remote assets or executable scripts. Position values are now included in reports; share them as source-derived engineering information. CSV serializes detailed position rows as JSON within its positionChanges field. **Save text diff** remains a separate source-text review document, not an executable patch.
+
+## Move from comparison into editing
+
+Select a readable file, choose **Candidate B** or **Baseline A**, then click **Open in Explorer**. The named Explorer tab receives original bytes and (for B) the A baseline directly through browser messaging. Files are never uploaded or included in the URL. Accept the import in Explorer before editing. Its Review changes dialog can compare the working draft against A or the imported candidate. Original filesystem handles are not transferred; reconnect the matching original deliberately in Explorer if you want to save back over it.
+
+If the browser blocks the new tab, choose **Download editor package**, open Explorer, then **Import comparison**. This JSON package contains source bytes; keep it with the same care as the original files. Binary/compiled files cannot be edited as source. Direct transfer is limited to 2 MB per file; the package validator bounds and checks paths and contents. Local direct handoff expects Explorer running at `http://127.0.0.1:8802/`; use the downloaded package if you run it on another port.
+
+New source modules: `dist/workbench.mjs` (shared literal-data analysis), `dist/review-tools.mjs` (ignore rules, structured reports), and `dist/transfer.mjs` (validated browser handoff). The demo now includes fictional FANUC LS and KUKA position/frame changes as well as timestamp-only changes.
