@@ -68,7 +68,7 @@ UTF-8 and BOM-marked UTF-16 are supported; undecodable UTF-8 falls back to Windo
 
 All reports export the **entire comparison**, regardless of the current search/filter. Reports contain relative paths, statuses, sizes, errors, applied review rules, change groups and parsed position/frame/configuration differences; HTML and JSON include the two backup labels and comparison time. A saved text review includes the selected file's text and current spacing setting. It is a review document, not a patch to apply.
 
-Selected file contents remain in tab memory. The app does not upload backups, run analytics, contact controllers or store file contents. Reload or Clear removes the selection. Theme and ignore-rule preferences are saved in localStorage. File contents are not persisted by this app. The hosted page needs a network connection to load its assets; the local package works offline through its local server. Reports you download can contain sensitive filenames or program text, so share the report you intend to share.
+Selected file contents remain in tab memory. The app does not upload backups, run analytics, contact controllers or store file contents. Reload or Clear removes the selection. Theme, ignore rules and explicitly saved label profiles are stored locally. Review notes persist only if Remember review notes is enabled. Source file contents are not persisted by this app. The hosted page needs a network connection to load its assets; the local package works offline through its local server. Reports you download can contain sensitive filenames or program text, so share the report you intend to share.
 
 ## Source tour
 
@@ -122,3 +122,29 @@ Select a readable file, choose **Candidate B** or **Baseline A**, then click **O
 If the browser blocks the new tab, choose **Download editor package**, open Explorer, then **Import comparison**. This JSON package contains source bytes; keep it with the same care as the original files. Binary/compiled files cannot be edited as source. Direct transfer is limited to 2 MB per file; the package validator bounds and checks paths and contents. Local direct handoff expects Explorer running at `http://127.0.0.1:8802/`; use the downloaded package if you run it on another port.
 
 New source modules: `dist/workbench.mjs` (shared literal-data analysis), `dist/review-tools.mjs` (ignore rules, structured reports), and `dist/transfer.mjs` (validated browser handoff). The demo now includes fictional FANUC LS and KUKA position/frame changes as well as timestamp-only changes.
+
+## Workspace labels and label profiles
+
+Expand **Workspace labels** to enter plant, project/job, cell, robot and backup date information. Compare has separate baseline/candidate dates; Explorer shows the imported version's backup date. Labels describe the current workspace and accompany handoffs and reports. They do not automatically identify a robot or verify applicability. Confirm them when selecting a different project. **Save label profile** stores only these labels locally; use the profile menu to reuse them. Profiles are not automatically applied to newly opened tabs. Clear current labels leaves saved profiles intact.
+
+## File and backup fingerprints
+
+Reports identify app versions and SHA-256 fingerprints. Compare hashes every selected file, including binary and large files, in 1 MB chunks. Each complete backup fingerprint hashes a canonical JSON list of `[relativePath, size, fileSha256]` entries sorted by case-sensitive path. Outer folder names, dates, empty directories and filesystem permissions are excluded. Changing an inner path, size or byte changes the fingerprint. File mode uses each selected file's actual name. A read failure is explicit and prevents a combined complete fingerprint for that side. If byte status and independently read hashes disagree, the file is marked unreadable rather than trusted.
+
+Fingerprints describe the bytes read file by file; they do not make a live backup atomic or validate robot behavior. Keep originals stable while comparing. Identity labels remain user-supplied metadata.
+
+## Review checklist and engineering notes
+
+For a selected file pair, choose **Not reviewed**, **Reviewed**, **Needs investigation** or **Intentionally changed**, then enter engineering notes. Changes are held immediately in this tab and included in HTML, JSON and CSV reports. Filter the file list by review state; the progress line counts every state.
+
+Notes are keyed by the relative path and exact baseline/candidate SHA-256 pair. The same filename with different content does not inherit a completed review. Files without usable hashes receive a session-specific key. **Remember review notes in this browser** is off by default; enabling it stores up to 2,000 review entries locally. Disabling it removes the saved note cache but keeps the current tab's notes. Export a report for a separate copy. Notes and saved label profiles can contain project information; neither is synced between devices or uploaded.
+
+## Related-file handoff and returned drafts
+
+**Include related files** is on by default beside Open in Explorer. For folder comparisons, the handoff scans readable KRL/LS/KAREL source (up to 32 MB), follows supported static calls, and includes same-location source/data companions. Same-directory call targets take priority. Ambiguous definitions across robots are not guessed. Source scan failures and package limits are listed as omitted related items in Explorer. The handoff is bounded to 20 files, 2 MB per file and 8 MB total decoded package bytes, including A baseline copies. Individual-file mode sends only the explicitly selected file.
+
+In Explorer, edit the files and choose **Send drafts to Compare**. When the original Compare tab remains open, it receives a new **Explorer drafts ready for review** notice. Accept it to open a separate original-versus-draft review with per-file SHA-256 hashes, notes, position details and source differences. Original bytes are checked against the exact current comparison/session before claiming a match. The original A/B backup comparison, its annotations and disk files stay intact.
+
+**Import draft review** opens an Explorer JSON package when tabs are closed or the apps are offline. Such a package includes both original and edited bytes. The app verifies that the included original bytes match their claimed SHA-256, then clearly identifies whether those originals also match the current A/B comparison. An independent imported package does not prove that its supplied original is your on-disk backup. The separate draft report can be exported as HTML.
+
+New modules: `dist/session.mjs` holds identity, review models, streaming fingerprints and related-file planning; `dist/identity-ui.mjs` renders workspace labels and locally saved profiles. The raw comparison and save permissions remain separate from review metadata.

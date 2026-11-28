@@ -34,3 +34,16 @@ Limits: no production-sized backup benchmark, mobile folder picker compatibility
 - End-to-end: Compare opens Explorer, sends the selected candidate and A baseline between tabs, Explorer displays acceptance before import, then reviews A versus imported B. Save to original remains disabled for unconnected imports.
 - Downloaded report inspected on disk for full inventory, applied rules and numeric details.
 - No real robot source or customer backup used in verification. Static text checks do not establish executable validity or motion safety.
+
+
+## November 28 connected-workspace release
+
+- 58 automated tests pass across both projects (31 Explorer and 27 Compare), including streaming SHA-256 versus Node crypto at block/chunk boundaries, canonical backup manifests, partial/read-error hashes, byte/hash disagreement, cancellation, metadata bounds, exact-pair review keys, related-file traversal/ambiguity, draft original fingerprint validation and report escaping.
+- Browser workflow verified with fictional source only: project/robot labels and notes in Compare, full baseline/candidate fingerprints, related SRC/DAT handoff, two-file editing, workspace-wide review, and return to the original Compare tab.
+- Returned originals matched their current comparison SHA-256 hashes. Separate draft review showed both files, notes and source differences. Original A/B counts stayed 10 changed / 1 added / 1 removed / 3 identical / 0 unreadable.
+- Downloaded workspace HTML, draft review HTML, draft package JSON and complete comparison JSON. Inspected downloaded JSON for identity labels, complete manifests, per-file hashes and notes.
+- Offline package import into a new Compare tab clearly reports independent supplied originals, not a verified current backup match.
+- Original overwrite remains disabled for unconnected transfers. Existing automated save/backup/codec/external-change regressions still pass.
+- No live robot connection, executable robot testing or large production-backup benchmark was performed.
+
+- Final browser checks: completed review state reset after both a FANUC position edit and output line-ending change; standalone Explorer opened a new Compare tab and displayed a 10 mm position delta with independent-original provenance.
